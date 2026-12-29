@@ -200,10 +200,102 @@
   const PDF_FULL_NAME = "马原2026-2027期末详尽备考宝典（完整版）.pdf";
   const PDF_POCKET_NAME = "马原2026-2027考前急救背诵口袋本.pdf";
 
-  function pdfLinkBtn(kind, cls, label) {
+  function pdfLinkBtn(kind, cls, label, pos) {
     const href = kind === "full" ? PDF_FULL_HREF : PDF_POCKET_HREF;
     const dl = kind === "full" ? PDF_FULL_NAME : PDF_POCKET_NAME;
-    return `<a class="${cls}" href="${esc(href)}" download="${esc(dl)}" target="_blank" rel="noopener">${esc(label)}</a>`;
+    return `<a class="${cls}" href="${esc(href)}" download="${esc(dl)}" data-pdf-dl="${esc(kind)}" data-pdf-pos="${esc(pos || "other")}" target="_blank" rel="noopener">${esc(label)}</a>`;
+  }
+
+  // Offline-safe Umami Cloud analytics helpers (only active on huwinghe.github.io)
+  const ANALYTICS_ENABLED = !IS_LOCAL_FILE && window.location.hostname === "huwinghe.github.io";
+  const TRACK_QUEUE = [];
+  let trackFlushTimer = null;
+  let trackFlushTries = 0;
+
+  function flushTrackQueue() {
+    if (!ANALYTICS_ENABLED) {
+      TRACK_QUEUE.length = 0;
+      return;
+    }
+    try {
+      if (window.umami && typeof window.umami.track === "function") {
+        while (TRACK_QUEUE.length) {
+          const item = TRACK_QUEUE.shift();
+          try {
+            window.umami.track(item.name, item.data);
+          } catch (err) { /* ignore analytics errors */ }
+        }
+        if (trackFlushTimer) {
+          clearInterval(trackFlushTimer);
+          trackFlushTimer = null;
+        }
+        return;
+      }
+    } catch (err) { /* ignore */ }
+    trackFlushTries += 1;
+    if (trackFlushTries >= 20 && trackFlushTimer) {
+      clearInterval(trackFlushTimer);
+      trackFlushTimer = null;
+    }
+  }
+
+  function trackEvent(name, data) {
+    if (!ANALYTICS_ENABLED) return;
+    try {
+      if (window.umami && typeof window.umami.track === "function") {
+        window.umami.track(name, data);
+      } else {
+        if (TRACK_QUEUE.length < 30) {
+          TRACK_QUEUE.push({ name, data });
+        }
+        if (!trackFlushTimer) {
+          trackFlushTries = 0;
+          trackFlushTimer = setInterval(flushTrackQueue, 500);
+        }
+      }
+    } catch (err) { /* ignore analytics errors */ }
+  }
+
+  function detectEntryChannel() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const utm = params.get("utm_source");
+      if (utm) return `UTM:${utm.slice(0, 40)}`;
+    } catch (err) { /* ignore */ }
+    const ua = navigator.userAgent || "";
+    if (/MicroMessenger/i.test(ua)) return "微信扫码/分享";
+    if (/QQ\/|MQQBrowser/i.test(ua)) return "QQ分享/内置浏览器";
+    if (/DingTalk/i.test(ua)) return "钉钉";
+    if (/Weibo/i.test(ua)) return "微博";
+    if (/BiliApp/i.test(ua)) return "B站";
+    if (/XiaoHongShu|discover/i.test(ua)) return "小红书";
+    if (/aweme|Douyin/i.test(ua)) return "抖音";
+    try {
+      if (document.referrer) {
+        const refHost = new URL(document.referrer).hostname;
+        if (refHost && refHost !== window.location.hostname) {
+          return `外部链接:${refHost}`;
+        }
+      }
+    } catch (err) { /* ignore */ }
+    return "直接访问(浏览器)";
+  }
+
+  function detectDeviceInfo() {
+    const ua = navigator.userAgent || "";
+    let device = "电脑";
+    if (/iPad|Tablet|PlayBook|Silk/i.test(ua) || (/Android/i.test(ua) && !/Mobile/i.test(ua))) {
+      device = "平板";
+    } else if (/Mobi|Android|iPhone|iPod|HarmonyOS/i.test(ua)) {
+      device = "手机";
+    }
+    let os = "其他";
+    if (/HarmonyOS|OpenHarmony/i.test(ua)) os = "HarmonyOS";
+    else if (/iPhone|iPad|iPod/i.test(ua)) os = "iOS";
+    else if (/Android/i.test(ua)) os = "Android";
+    else if (/Windows/i.test(ua)) os = "Windows";
+    else if (/Mac OS X|Macintosh/i.test(ua)) os = "macOS";
+    return { device, os };
   }
 
   // Utilities
@@ -439,8 +531,8 @@
             <span class="hero-tag">多选 10×2 = 20分（漏错0分）</span>
             <span class="hero-tag">材料 2×10 + 论述 3×10 = 50分（仅1–3章）</span>
             <button class="hero-tag" id="heroGoPapers" style="cursor:pointer;background:rgba(240,196,92,0.28);border-color:#F0C45C;font-weight:700">→ 进入套卷中心（真题+押题）</button>
-            ${pdfLinkBtn("full", "hero-tag hero-dl", "⬇ 下载完整版PDF (90页)")}
-            ${pdfLinkBtn("pocket", "hero-tag hero-dl", "⬇ 下载口袋本PDF (9页)")}
+            ${pdfLinkBtn("full", "hero-tag hero-dl", "⬇ 下载完整版PDF (90页)", "首页顶部")}
+            ${pdfLinkBtn("pocket", "hero-tag hero-dl", "⬇ 下载口袋本PDF (9页)", "首页顶部")}
           </div>
         </div>
         <div class="hero-right">
@@ -1374,8 +1466,8 @@
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
               <span class="badge badge-choice">考试：2027-01-12 14:30</span>
-              ${pdfLinkBtn("full", "btn btn-sm btn-primary", "⬇ 完整版PDF (90页)")}
-              ${pdfLinkBtn("pocket", "btn btn-sm btn-gold", "⬇ 口袋本PDF (9页)")}
+              ${pdfLinkBtn("full", "btn btn-sm btn-primary", "⬇ 完整版PDF (90页)", "套卷中心")}
+              ${pdfLinkBtn("pocket", "btn btn-sm btn-gold", "⬇ 口袋本PDF (9页)", "套卷中心")}
             </div>
           </div>
         </div>
@@ -1389,6 +1481,7 @@
         btn.onclick = () => {
           activePaperId = btn.getAttribute("data-open-paper");
           activePaperMode = btn.getAttribute("data-pmode");
+          trackEvent("paper_open", { paper: activePaperId });
           if (activePaperMode === "exam") {
             const run = ensurePaperRun(activePaperId);
             if (!run.submitted) startPaperTimer(120);
@@ -1570,6 +1663,7 @@
     document.getElementById("btnPaperSubmit").onclick = () => {
       run.submitted = true;
       stopPaperTimer();
+      trackEvent("paper_submit", { paper: activePaperId });
       // Sync wrong past questions into global wrong book
       if (!isMock) {
         ["single", "multi"].forEach((t) => {
@@ -1745,9 +1839,10 @@
     else if (currentTab === "cheatsheet") renderCheatsheet();
   }
 
-  function switchTab(tab) {
+  function switchTab(tab, fromUser) {
     if (!["dashboard", "graph", "memorize", "quiz", "essay", "papers", "cheatsheet"].includes(tab)) tab = "dashboard";
     currentTab = tab;
+    if (fromUser) trackEvent("tab_view", { tab });
     document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.getAttribute("data-tab") === tab));
     document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${tab}`));
     renderCurrentTab();
@@ -1761,9 +1856,22 @@
       document.getElementById("btnTheme").textContent = "日间";
     }
 
-    document.getElementById("brandHome").onclick = () => switchTab("dashboard");
+    document.getElementById("brandHome").onclick = () => switchTab("dashboard", true);
     document.querySelectorAll(".nav-btn").forEach((b) => {
-      b.onclick = () => switchTab(b.getAttribute("data-tab"));
+      b.onclick = () => switchTab(b.getAttribute("data-tab"), true);
+    });
+    document.addEventListener("click", (e) => {
+      const link = e.target && e.target.closest ? e.target.closest("a[data-pdf-dl]") : null;
+      if (!link) return;
+      const kind = link.getAttribute("data-pdf-dl");
+      const pos = link.getAttribute("data-pdf-pos") || "other";
+      trackEvent(
+        kind === "full" ? "pdf_download_full" : "pdf_download_pocket",
+        {
+          file: kind === "full" ? "完整版PDF(90页)" : "口袋本PDF(9页)",
+          position: pos,
+        }
+      );
     });
     document.getElementById("btnTheme").onclick = () => {
       document.body.classList.toggle("dark");
@@ -1818,6 +1926,21 @@
     switchTab(startTab);
     updateCountdownUI();
     setInterval(updateCountdownUI, 1000);
+
+    // Channel attribution (once per browser session on live domain)
+    if (ANALYTICS_ENABLED) {
+      try {
+        if (!sessionStorage.getItem("mayuan_ch_tracked")) {
+          const channel = detectEntryChannel();
+          const info = detectDeviceInfo();
+          trackEvent("visit_channel", { channel, device: info.device, os: info.os });
+          sessionStorage.setItem("mayuan_ch_tracked", "1");
+        }
+      } catch (err) {
+        const info = detectDeviceInfo();
+        trackEvent("visit_channel", { channel: detectEntryChannel(), device: info.device, os: info.os });
+      }
+    }
 
     if (params.get("selftest") === "1") {
       const b = document.getElementById("selftestBanner");
